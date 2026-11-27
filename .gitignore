@@ -1,0 +1,11 @@
+# For when this repository is used as a Unity project root.
+# The delivered package itself lives under Assets/PARATAP_Tremor/.
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
