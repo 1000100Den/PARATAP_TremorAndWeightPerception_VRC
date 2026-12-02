@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.1（ProtoLayoutベース）
+# セットアップ手順書 v0.1.2（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -42,8 +42,10 @@
 
 ## 6. コントローラの取り付けと配線
 
+0. **プログラムアセットの作成（先に実施）**：メニュー `PARATAP > Create U# Program Asset for Controller` を実行する。`Assets/PARATAP_Tremor/Scripts/` に `ProxyHandTremorController.asset` が作られ、Projectウィンドウで選択状態になる（既にある場合はその旨がConsoleに出て、既存アセットが選択される）
+   - 理由：Program Source のスロットに入るのは .cs スクリプト自体ではなく、対になる UdonSharpProgramAsset（.asset）である。このアセットは Unity の「Create > U# Script」経由で作ったスクリプトにだけ自動生成され、GitHubからディスクへ直接コピーしたスクリプトには作られない。そのため、この作成ステップを踏まないとスロットに何も指定できない
 1. 空のGameObjectを作り、名前を `TremorController` にする
-2. `TremorController` に UdonBehaviour を追加し、Program Source に `ProxyHandTremorController`（UdonSharp）を指定する
+2. `TremorController` に UdonBehaviour を追加し、Program Source に、手順0で作られた **`ProxyHandTremorController.asset`** を指定する（.cs ではない。ドラッグ＆ドロップ、またはスロット右の選択ウィンドウから指定できる）
 3. Inspectorのフィールドを次の通り設定する
    - Hand Root：`ProxyHand_R`
    - Finger Joints：Size=15にし、手順5-1のConsole一覧の順に J00〜J14 を入れる
