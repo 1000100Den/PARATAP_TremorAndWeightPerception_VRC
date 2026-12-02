@@ -1,0 +1,3 @@
+# vrc-gimmicks-tremor.txt - use with proto-tremor-booth.txt.
+# Makes the generated chair seat (chair1) a working VRC Station.
+gimmick g1 on=interact src=chair1 do=use-station

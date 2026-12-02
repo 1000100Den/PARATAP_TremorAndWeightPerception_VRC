@@ -1,0 +1,28 @@
+# proto-tremor-booth.txt - environment for PARATAP_TremorAndWeightPerception_VRC v0.1.1
+# Units: metres, Y-up. at= is the FOOT-CENTRE of each object.
+# Coordinate plan (shared with TremorSceneBuilder "Build Box Set"):
+#   floor top surface y=0.10, table top surface y=0.75, table centre (3, 1.95).
+#   Box centres are at table centre x +/- 0.20, y=0.85, z=1.95 (built by the
+#   Tremor builder, not here, because the boxes are wired to the controller).
+# The player spawns at z=0.45 facing +Z, sits on chair1 facing +Z, and lifts
+# the boxes on the table in front. The mirror stands on the +X side facing -X
+# (vmirror faces -Z at rotY=0, so rotY=90 turns its face to -X).
+
+cube floor at=3,0,2.5 size=6,0.1,5 mat=floor
+
+# Chair (Station target is the seat plate "chair1"; backrest on the -Z side).
+cube chair_leg at=3,0.1,1.25 size=0.5,0.45,0.5 mat=prop
+cube chair1 at=3,0.55,1.25 size=0.6,0.05,0.6 mat=interact
+cube chair_back at=3,0.6,0.92 size=0.6,0.55,0.08 mat=prop
+
+# Table (solid block; top surface at y=0.75, matching the paper's desk height).
+cube table at=3,0.1,1.95 size=1.6,0.65,0.7 mat=prop
+
+# Panel board on the far edge of the table (UI Canvas goes on its front face).
+cube panel at=3,0.75,2.25 size=0.7,0.5,0.03 mat=wall rotX=-15
+text title at=3,1.29,2.23 rect=0.6,0.12 text="TREMOR PANEL"
+
+# Calibration mirror on the player's right side.
+vmirror mirror1 at=4.7,0.1,1.6 size=1.2,1.6 rotY=90
+
+spawn spawn1 at=3,0.1,0.45 rotY=0
