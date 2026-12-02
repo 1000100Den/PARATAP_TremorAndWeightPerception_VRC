@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.2（ProtoLayoutベース）
+# セットアップ手順書 v0.1.3（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -59,14 +59,101 @@
 
 ## 7. 条件パネル（UIボタン）
 
-生成された `panel`（`__Proto_proto-tremor-booth` の子）の表面にCanvasを作り、ボタンを配置する。各ボタンの OnClick には UdonBehaviour の `SendCustomEvent` を指定し、イベント名として次を入れる。
+生成された `panel`（`__Proto_proto-tremor-booth` の子、机の奥の板）の表面にCanvasとボタンを作り、各ボタンからコントローラのイベントを呼ぶ。ボタンは全部で最大17個だが、作り方は「1個目を完成させてから複製し、名前・表示文字・イベント名の3点だけを変える」方式で統一する。最低限必要なのは C/D比4個と震え6個で、較正6個とリセット1個は後から追加してもよい。
 
-- C/D比：`SetGain100` `SetGain080` `SetGain060` `SetGain040`
-- 震え：`SetTremor0` `SetTremor1` `SetTremor3` `SetTremor5` `SetTremor7` `SetTremor9`
-- その他：`ResetBoxes`
-- 較正（手の位置オフセット5mm刻み）：`CalibXPlus` `CalibXMinus` `CalibYPlus` `CalibYMinus` `CalibZPlus` `CalibZMinus`
+### 7.1 Canvasの作成と配置
 
-Canvasの設定：Render Mode=World Space、panelの表面に合わせる。ボタンは最低限、C/D比4個と震え6個があれば検証は始められる。
+注意：Canvas は `panel` の子にしないこと。ProtoLayout の cube は Transform の Scale で大きさを作っている（panel の Scale は 0.7, 0.5, 0.03）ため、子にすると Canvas がその非均一スケールを引き継いで潰れてしまう。Canvas はシーン直下に独立して置き、ワールド座標で panel の表面に合わせる。
+
+panel の諸元（定義ファイル通り）：中心 (3, 1.00, 2.25)、幅0.7m×高さ0.5m×厚み0.03m、傾き rotX=-15（上側が奥へ倒れる）。
+
+1. メニュー `GameObject > UI > Canvas` で Canvas を作り、名前を `PanelCanvas` に変更する（同時に作られる EventSystem はそのまま残してよい）
+2. `PanelCanvas` の Inspector で、Canvas コンポーネントの **Render Mode を `World Space`** に変更する
+3. Rect Transform を次の値にする（700×500 px を Scale 0.001 で panel と等寸の 0.7m×0.5m にする。位置は panel 中心から表面の法線方向へ2cm浮かせた点）
+   - Position = (3, 0.995, 2.231)
+   - Rotation = (-15, 0, 0)（panel の傾きに合わせる）
+   - Width = 700、Height = 500
+   - Scale = (0.001, 0.001, 0.001)
+4. シーンビューでプレイヤー側（椅子のある -Z 側）から見て、Canvas が panel の表面に平行に重なり、枠がはみ出していないことを確認する。浮きが足りず panel にめり込む場合は Position の Z を 0.005 ずつ小さくして離す。文字が鏡像に見える場合は Rotation Y を 180 にする
+
+### 7.2 VRChatで押せるようにする（VRC Ui Shape）
+
+1. `PanelCanvas` を選択した状態で Inspector の `Add Component` から **`VRC Ui Shape`** を追加する（検索欄に `UiShape` と入れると見つかる）
+   - これがないと、VR内でレーザーポインタでボタンを指しても反応しない。ClientSim のマウスでは付いていなくても押せる場合があるため、付け忘れに気づきにくい。必ず付ける
+
+### 7.3 見出しテキスト（任意だが推奨）
+
+1. `PanelCanvas` を右クリック → `UI > Text`。名前を `LabelCD` にし、Text欄に `C/D` と入れる
+2. Rect Transform：Anchor は中央（Anchor Presets で中央・中央を選ぶ）、Pos = (-305, 160)、Width = 80、Height = 50。Text コンポーネントの Font Size = 36、Alignment = 中央、Color = 黒
+3. 同様に `LabelTremor`（Text=`mm`、Pos = (-305, 40)）と `LabelCalib`（Text=`CAL`、Pos = (-305, -80)）を作る
+
+### 7.4 1個目のボタンを作って配線する（BtnGain100）
+
+1. `PanelCanvas` を右クリック → `UI > Button`。名前を `BtnGain100` にする
+2. Rect Transform：Anchor は中央、Pos = (-185, 160)、Width = 140、Height = 60
+3. 子の `Text` を選択し、Text欄を `1.0` に、Font Size を 32 にする
+4. `BtnGain100` を選択し、Inspector の Button コンポーネント最下部にある **On Click ()** リストの右下「+」を押す。行が1つ追加される
+5. 追加された行の左側のオブジェクト欄（`None (Object)` と表示される欄）に、ヒエラルキーから **`TremorController`** をドラッグ＆ドロップする
+6. 行の右側のドロップダウン（`No Function` と表示される）を開き、**`UdonBehaviour > SendCustomEvent`** を選ぶ
+7. ドロップダウンの下に文字列入力欄が現れるので、**`SetGain100`** と入力する（大文字・小文字を含め完全一致が必須）
+8. ここで一度 ClientSim を再生し、このボタンが押せることを先に確認すると、以降の複製でミスを引きずらない（確認方法は 7.7）
+
+### 7.5 複製で残りのボタンを作る
+
+`BtnGain100` を選択して Ctrl+D で複製し、複製ごとに「オブジェクト名」「子の Text の表示文字」「On Click の文字列（イベント名）」の3点を変更する。Pos は下表の座標に変える（Anchor は全て中央）。
+
+C/D比の行（Pos Y = 160、Width = 140、Height = 60）：
+
+| オブジェクト名 | 表示文字 | イベント名 | Pos X |
+|---|---|---|---|
+| BtnGain100 | 1.0 | SetGain100 | -185 |
+| BtnGain080 | 0.8 | SetGain080 | -35 |
+| BtnGain060 | 0.6 | SetGain060 | 115 |
+| BtnGain040 | 0.4 | SetGain040 | 265 |
+
+震えの行（Pos Y = 40、Width = 95、Height = 60）：
+
+| オブジェクト名 | 表示文字 | イベント名 | Pos X |
+|---|---|---|---|
+| BtnTremor0 | 0 | SetTremor0 | -215 |
+| BtnTremor1 | 1 | SetTremor1 | -110 |
+| BtnTremor3 | 3 | SetTremor3 | -5 |
+| BtnTremor5 | 5 | SetTremor5 | 100 |
+| BtnTremor7 | 7 | SetTremor7 | 205 |
+| BtnTremor9 | 9 | SetTremor9 | 300 |
+
+較正とリセットの行（Pos Y = -80、Height = 50。較正ボタンは5mm刻みのオフセット調整）：
+
+| オブジェクト名 | 表示文字 | イベント名 | Pos X | Width |
+|---|---|---|---|---|
+| BtnReset | RESET | ResetBoxes | -185 | 140 |
+| BtnCalibXMinus | X- | CalibXMinus | -60 | 70 |
+| BtnCalibXPlus | X+ | CalibXPlus | 20 | 70 |
+| BtnCalibYMinus | Y- | CalibYMinus | 100 | 70 |
+| BtnCalibYPlus | Y+ | CalibYPlus | 180 | 70 |
+| BtnCalibZMinus | Z- | CalibZMinus | 260 | 70 |
+| BtnCalibZPlus | Z+ | CalibZPlus | 330 | 70 |
+
+（BtnCalibZPlus は右端が Canvas の端にかかる。気になる場合は較正行全体を少し左へ寄せてよい。座標は目安であり、見た目が整っていれば厳密でなくてよい）
+
+### 7.6 デバッグ表示の置き場所
+
+Canvas の下段（Pos Y = -170 付近、幅 660・高さ 90 程度）は手順8の DebugText 用に空けておく。
+
+### 7.7 配線の確認
+
+1. ClientSim を再生し、パネルの前に立って各ボタンをクリックする
+2. 期待値：クリックのたびに Unity Console へ対応するログが出る
+   - C/Dボタン → `[PARATAP_Tremor] Panel: C/D = 0.8` のように押した値で出る
+   - 震えボタン → `[PARATAP_Tremor] Panel: tremor = 5mm` のように押した値で出る
+   - 較正ボタン → `[PARATAP_Tremor] Calib positionOffset = (...)` と値が5mmずつ変わる
+   - RESET → `[PARATAP_Tremor] Panel: boxes reset` が出て、箱が初期位置に戻る
+3. 全ボタンを1回ずつ押し、表示文字とログの値が一致することを確認する
+4. 押してもログが出ないボタンがある場合の切り分け順：
+   - On Click の文字列（イベント名）のタイプミス。大文字・小文字・末尾の空白を確認する
+   - On Click のドロップ先が `TremorController` 以外になっていないか
+   - 手順6で Program Source に .asset を指定できているか（空だとイベントが届かない）
+   - 全ボタンとも反応しない場合は、`VRC Ui Shape` の付け忘れ（7.2）と、Canvas が裏向き（文字が鏡像）でないかを確認する
 
 ## 8. デバッグ表示
 
