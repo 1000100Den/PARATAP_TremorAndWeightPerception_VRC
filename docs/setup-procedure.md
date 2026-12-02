@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.3（ProtoLayoutベース）
+# セットアップ手順書 v0.1.4（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -83,7 +83,7 @@ panel の諸元（定義ファイル通り）：中心 (3, 1.00, 2.25)、幅0.7m
 
 ### 7.3 見出しテキスト（任意だが推奨）
 
-1. `PanelCanvas` を右クリック → `UI > Text`。名前を `LabelCD` にし、Text欄に `C/D` と入れる
+1. `PanelCanvas` を右クリック → `UI > Legacy > Text`。名前を `LabelCD` にし、Text欄に `C/D` と入れる（見出しは表示だけなので TextMeshPro 系でも動くが、手順8の DebugText と混同しないよう Legacy で統一する）
 2. Rect Transform：Anchor は中央（Anchor Presets で中央・中央を選ぶ）、Pos = (-305, 160)、Width = 80、Height = 50。Text コンポーネントの Font Size = 36、Alignment = 中央、Color = 黒
 3. 同様に `LabelTremor`（Text=`mm`、Pos = (-305, 40)）と `LabelCalib`（Text=`CAL`、Pos = (-305, -80)）を作る
 
@@ -157,7 +157,8 @@ Canvas の下段（Pos Y = -170 付近、幅 660・高さ 90 程度）は手順8
 
 ## 8. デバッグ表示
 
-1. 同じCanvas内に Text（UI > Text）を1つ作り、名前を `DebugText` にする
+1. 同じCanvas内に Text を1つ作り、名前を `DebugText` にする。作成メニューは **`UI > Legacy > Text`** を使うこと
+   - 注意：この環境の `UI` メニューには `Text - TextMeshPro (VRC)` と `Text - TextMeshPro` もあるが、これらはコントローラの Debug Text フィールド（型は `UnityEngine.UI.Text`）と型が違うため、手順2で入れることができない。必ず Legacy の Text を使う
 2. 手順6-3で残した Debug Text フィールドにこのTextを入れる
 3. 表示内容：状態（HOLD/idle）、パネル条件、実手Y・表示Y・偏差・最大偏差、較正オフセット
 
