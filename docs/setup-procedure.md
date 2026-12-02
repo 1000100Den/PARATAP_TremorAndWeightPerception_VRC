@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.4（ProtoLayoutベース）
+# セットアップ手順書 v0.1.5（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -75,11 +75,16 @@ panel の諸元（定義ファイル通り）：中心 (3, 1.00, 2.25)、幅0.7m
    - Width = 700、Height = 500
    - Scale = (0.001, 0.001, 0.001)
 4. シーンビューでプレイヤー側（椅子のある -Z 側）から見て、Canvas が panel の表面に平行に重なり、枠がはみ出していないことを確認する。浮きが足りず panel にめり込む場合は Position の Z を 0.005 ずつ小さくして離す。文字が鏡像に見える場合は Rotation Y を 180 にする
+5. **Layer の変更（必須）**：`PanelCanvas` を選択し、Inspector 右上の Layer ドロップダウンを **`Default`** に変更する。「子オブジェクトの Layer も変更するか」と聞かれたら **Yes, change children** を選ぶ
+   - 理由：UI メニューから作ったオブジェクトは Layer が `UI` になるが、公式ドキュメントでは「Canvas の Layer が UI だと、VRChat のポインタが当たらず操作できない」と明記されている。Canvas 本体と全ての子（ボタン・テキスト）が Default であること
 
-### 7.2 VRChatで押せるようにする（VRC Ui Shape）
+### 7.2 VRChatで押せるようにする（VRC Ui Shape と Box Collider）
 
-1. `PanelCanvas` を選択した状態で Inspector の `Add Component` から **`VRC Ui Shape`** を追加する（検索欄に `UiShape` と入れると見つかる）
+1. `PanelCanvas` を選択した状態で Inspector の `Add Component` から **`VRC Ui Shape`** を追加する（検索欄に `UiShape` と入れると見つかる）。付けるのは Canvas と同一のオブジェクト（PanelCanvas 自身）であること。子オブジェクトに付けても効かない
    - これがないと、VR内でレーザーポインタでボタンを指しても反応しない。ClientSim のマウスでは付いていなくても押せる場合があるため、付け忘れに気づきにくい。必ず付ける
+2. **Box Collider の確認（必須）**：PanelCanvas に Box Collider が付いているか確認する。公式ドキュメントでは「VRC Ui Shape のあるオブジェクトには Box Collider が必要。無い場合はワールドのアップロード時に自動で付く」とされており、裏を返せば **ClientSim では自動付与が効かず、無いとポインタのレイが当たらない**
+   - 付いていない場合：`Add Component` から `Box Collider` を追加し、Center = (0, 0, 0)、Size = (700, 500, 20) にする（Canvas のローカル単位はピクセル。Scale 0.001 と合わせて実寸 0.7m×0.5m×0.02m になる）
+   - 付いている場合：Size が (700, 500, 20) と一致しているか確認し、違っていれば合わせる（Canvas の大きさを変えた後に Ui Shape を付け直していないと、古い大きさのまま残ることがある）
 
 ### 7.3 見出しテキスト（任意だが推奨）
 
