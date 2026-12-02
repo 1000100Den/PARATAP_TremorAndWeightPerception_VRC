@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.5（ProtoLayoutベース）
+# セットアップ手順書 v0.1.6（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -154,6 +154,8 @@ Canvas の下段（Pos Y = -170 付近、幅 660・高さ 90 程度）は手順8
    - 較正ボタン → `[PARATAP_Tremor] Calib positionOffset = (...)` と値が5mmずつ変わる
    - RESET → `[PARATAP_Tremor] Panel: boxes reset` が出て、箱が初期位置に戻る
 3. 全ボタンを1回ずつ押し、表示文字とログの値が一致することを確認する
+   - 代替の確認方法：DebugText の2行目（`panel: C/D=... tremor=...mm`）にも現在の条件値が表示される。ボタンを押してこの行の値が変われば、Console のログが見えなくてもイベントは届いている
+   - 効果（震え幅・C/D比・較正オフセット）は目視でも変わるのに `[PARATAP_Tremor] Panel:` のログだけ見えない場合は、Console 側の表示設定を疑うこと：右上のログ表示トグル（i のアイコン）が有効か、Collapse が有効になって同じログが畳まれていないか、検索欄に文字が残っていないか。同じセッションで箱の Grab ログが出るかも対照になる
 4. 押してもログが出ないボタンがある場合の切り分け順：
    - On Click の文字列（イベント名）のタイプミス。大文字・小文字・末尾の空白を確認する
    - On Click のドロップ先が `TremorController` 以外になっていないか
