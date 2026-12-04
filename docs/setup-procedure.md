@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.8（ProtoLayoutベース）
+# セットアップ手順書 v0.1.9（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -54,12 +54,14 @@
    - Box Grab Points：Size=2。0=`Box_Reference_GrabPoint`、1=`Box_Comparison_GrabPoint`
    - Box Target Bars：Size=2。0=`Box_Reference_TargetBar`、1=`Box_Comparison_TargetBar`
    - Cd Ratio=0.8、Tremor Mm=5（初期条件。パネル未配線でもこの値で動く）
+   - Tremor Mode=0（0=論文の正弦波、1=負荷モード。research/06。パネルの SINE／LOAD ボタンで切り替える）
+   - Load Bandwidth Hz=2.5、Fatigue Time Sec=30（負荷モードのパラメータ。通常は初期値のまま）
    - Debug Text：手順8で作るTextを後で入れる（空でも動作する）
 4. 注意：このスクリプトは同期なし（BehaviourSyncMode.None）で設計している。UdonBehaviour側の同期設定は変更しない
 
 ## 7. 条件パネル（UIボタン）
 
-生成された `panel`（`__Proto_proto-tremor-booth` の子、机の奥の板）の表面にCanvasとボタンを作り、各ボタンからコントローラのイベントを呼ぶ。ボタンは全部で最大23個だが、作り方は「1個目を完成させてから複製し、名前・表示文字・イベント名の3点だけを変える」方式で統一する。最低限必要なのは C/D比4個と震え6個で、位置較正6個・回転較正6個とリセット1個は後から追加してもよい。
+生成された `panel`（`__Proto_proto-tremor-booth` の子、机の奥の板）の表面にCanvasとボタンを作り、各ボタンからコントローラのイベントを呼ぶ。ボタンは全部で最大25個だが、作り方は「1個目を完成させてから複製し、名前・表示文字・イベント名の3点だけを変える」方式で統一する。最低限必要なのは C/D比4個と震え6個で、位置較正6個・回転較正6個・モード切替2個とリセット1個は後から追加してもよい。
 
 ### 7.1 Canvasの作成と配置
 
@@ -152,6 +154,13 @@ C/D比の行（Pos Y = 160、Width = 140、Height = 60）：
 | BtnRotZMinus | RZ- | RotZMinus | 260 | 70 |
 | BtnRotZPlus | RZ+ | RotZPlus | 330 | 70 |
 
+震えモード切替のボタン（Pos Y = -140、回転較正と同じ行の左側。v0.1.9で追加）：
+
+| オブジェクト名 | 表示文字 | イベント名 | Pos X | Width | Height |
+|---|---|---|---|---|---|
+| BtnModeSine | SINE | SetTremorSine | -220 | 70 | 50 |
+| BtnModeLoad | LOAD | SetTremorLoad | -140 | 70 | 50 |
+
 ### 7.6 デバッグ表示の置き場所
 
 Canvas の下段（Pos Y = -205 付近、幅 660・高さ 80 程度）は手順8の DebugText 用に空けておく（v0.1.8で回転較正の行が増えたため、v0.1.7までの -170 から下げた。既存シーンでは DebugText の Pos Y を -205 へ移動すること）。
@@ -164,6 +173,7 @@ Canvas の下段（Pos Y = -205 付近、幅 660・高さ 80 程度）は手順8
    - 震えボタン → `[PARATAP_Tremor] Panel: tremor = 5mm` のように押した値で出る
    - 較正ボタン → `[PARATAP_Tremor] Calib positionOffset = (...)` と値が5mmずつ変わる
    - 回転較正ボタン → `[PARATAP_Tremor] Calib rotationOffsetEuler = (...)` と値が5°ずつ変わる
+   - モード切替ボタン → `[PARATAP_Tremor] Panel: tremor mode = SINE (paper)` または `= LOAD (AR2)` が出る
    - RESET → `[PARATAP_Tremor] Panel: boxes reset` が出て、箱が初期位置に戻る
 3. 全ボタンを1回ずつ押し、表示文字とログの値が一致することを確認する
    - 出力先の区別：`[PARATAP_Tremor] Panel:` というログ文字列は **Unity Console にのみ** 出力される。ワールド内の DebugText には出ないので、DebugText 側で探さないこと
@@ -195,6 +205,7 @@ ClientSimで確認できないこと：GetTrackingDataの実データ、InputGra
 5. 箱の中心がTargetBarの高さ（+20cm）に達するとバーが緑になる
 6. グリップを離す → 箱が元の位置へ戻り、Consoleに最大偏差（maxDeviation）と所要時間が出る。手の表示位置はスナップせず約0.2秒で実手位置へ戻る
 7. 較正：アバターの手とプロキシ手の位置が合わない場合は、較正ボタンで positionOffset を調整し、Consoleの値を控える。向き（回転）が合わない場合は回転較正ボタン（RX／RY／RZ、5°刻み）で rotationOffsetEuler を調整し、こちらも値を控える。両方とも調整後の値は次回以降の初期値としてコントローラの Inspector（Hand calibration の項）へ転記しておくと、起動直後から合った状態になる
+8. 負荷モード（LOAD）：パネルで LOAD に切り替えて比較箱を掴むと、震えが不規則にうねり、保持を続けるほど（30秒で最大）振幅が増え、震えがややゆっくりになり、数秒後から低周波のふらつきが混ざる。DebugText の2行目に mode=LOAD と f0・fat（疲労の進行度）の値が出る。SINE に戻すと論文条件の規則的な10Hz正弦波に戻る
 
 不一致が出た場合は「どの観点で、期待値と実測値がどう違うか」とConsoleログ全文、各生成レポート全文をあわせて報告する。
 

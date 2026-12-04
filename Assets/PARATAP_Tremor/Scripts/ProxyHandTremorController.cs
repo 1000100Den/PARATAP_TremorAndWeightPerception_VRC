@@ -5,7 +5,7 @@ using VRC.SDKBase;
 using VRC.Udon;
 using VRC.Udon.Common;
 
-// PARATAP_TremorAndWeightPerception_VRC v0.1.8
+// PARATAP_TremorAndWeightPerception_VRC v0.1.9
 // Proxy-hand implementation of Kansaku & Watanabe (VRST '26):
 // vertical-only C/D gain anchored at the grab height, plus a 10 Hz sinusoidal
 // tremor added along the player-facing diagonal. Right hand only (kickoff decision).
@@ -41,6 +41,14 @@ public class ProxyHandTremorController : UdonSharpBehaviour
     [Header("Tremor")]
     public float tremorFrequencyHz = 10f;
 
+    [Header("Load mode (AR(2) resonator tremor, research/06)")]
+    // 0 = paper sine, 1 = load mode (noise-driven AR(2) resonators with a fatigue
+    // progression while holding). Switchable from the panel.
+    public int tremorMode = 0;
+    public float loadBandwidthHz = 2.5f;
+    // Seconds of holding until the fatigue progression reaches its full extent.
+    public float fatigueTimeSec = 30f;
+
     [Header("Debug")]
     public Text debugText;
     public bool verboseLog = true;
@@ -67,9 +75,28 @@ public class ProxyHandTremorController : UdonSharpBehaviour
     private int resettingBoxIndex = -1;
     private float resetT;
 
+    // Load-mode resonator state, per axis (x/y/z in the player frame).
+    private float[] arMainY1;
+    private float[] arMainY2;
+    private float[] arMainMs;
+    private float[] arLowY1;
+    private float[] arLowY2;
+    private float[] arLowMs;
+    private float frameDt = 0.011f;
+    private float loadF0 = 10f;     // current centre frequency (drifts 10 -> 9 Hz)
+    private float loadFatigue;      // 0..1 fatigue progression of the current hold
+
     private void Start()
     {
         localPlayer = Networking.LocalPlayer;
+
+        arMainY1 = new float[3];
+        arMainY2 = new float[3];
+        arMainMs = new float[3];
+        arLowY1 = new float[3];
+        arLowY2 = new float[3];
+        arLowMs = new float[3];
+        ResetResonators();
 
         if (fingerJoints != null)
         {
@@ -147,13 +174,17 @@ public class ProxyHandTremorController : UdonSharpBehaviour
                 reachedTarget = false;
                 releaseBlend = 0f;
                 lastDeviation = Vector3.zero;
+                ResetResonators();
+                loadFatigue = 0f;
+                loadF0 = 10f;
 
                 Vector3 proxyPos = ComputeProxyPosition(handPos);
                 grabBoxOffset = boxes[i].position - proxyPos;
                 SetBarColor(i, false);
                 Log("Grab box " + i + " y0=" + grabRealY.ToString("F3")
                     + " effC=" + EffectiveCd().ToString("F2")
-                    + " effTremor=" + EffectiveTremorMm().ToString("F1") + "mm");
+                    + " effTremor=" + EffectiveTremorMm().ToString("F1") + "mm"
+                    + " mode=" + (tremorMode == 1 ? "LOAD" : "SINE"));
                 return;
             }
         }
@@ -177,6 +208,7 @@ public class ProxyHandTremorController : UdonSharpBehaviour
     public override void PostLateUpdate()
     {
         if (localPlayer == null || handRoot == null) return;
+        frameDt = Mathf.Clamp(Time.deltaTime, 0.0001f, 0.05f);
 
         VRCPlayerApi.TrackingData hand = localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand);
         Vector3 realPos = hand.position + hand.rotation * positionOffset;
@@ -228,8 +260,7 @@ public class ProxyHandTremorController : UdonSharpBehaviour
             float d = EffectiveTremorMm() * 0.001f;
             if (d > 0f)
             {
-                float s = d * Mathf.Sin(2f * Mathf.PI * tremorFrequencyHz * (Time.time - grabTime));
-                pos += TremorDirection() * s;
+                pos += ComputeTremorDisplacement(d);
             }
 
             float dev = Mathf.Abs(displayY - realPos.y);
@@ -261,6 +292,98 @@ public class ProxyHandTremorController : UdonSharpBehaviour
         // (right + up + forward) with each axis receiving the same F(t): not normalized,
         // matching the paper's per-axis addition.
         return right + Vector3.up + fwd;
+    }
+
+    // Tremor displacement for the current hold. Mode 0 is the paper's sine.
+    // Mode 1 (load mode, research/06) drives one AR(2) resonator per axis with
+    // white noise: the measured tremor is well described as a noise-driven damped
+    // oscillator (Timmer et al.), so amplitude wander, a 3-4 Hz wide peak and
+    // frequency drift emerge from the process itself. While the hold continues,
+    // a fatigue progression raises the amplitude, drifts the centre frequency
+    // 10 -> 9 Hz, and fades in a 5 Hz component (the 4-6 Hz component that
+    // appears under sustained load, Marsden et al.). Axes are independent here,
+    // unlike the paper's shared F(t); that is an intentional change, research/06.
+    private Vector3 ComputeTremorDisplacement(float d)
+    {
+        if (tremorMode != 1)
+        {
+            float s = d * Mathf.Sin(2f * Mathf.PI * tremorFrequencyHz * (Time.time - grabTime));
+            return TremorDirection() * s;
+        }
+
+        float holdTime = Time.time - grabTime;
+        loadFatigue = Mathf.Clamp01(holdTime / Mathf.Max(fatigueTimeSec, 0.01f));
+        loadF0 = Mathf.Lerp(10f, 9f, loadFatigue);
+        float ampScale = 1f + 0.5f * loadFatigue;
+        float lowGain = 0.3f * Mathf.Clamp01((holdTime - 5f) / 10f);
+        // Match the sine's power: a sine with peak d has RMS d/sqrt(2).
+        float targetRms = d * 0.7071f * ampScale;
+
+        VRCPlayerApi.TrackingData head = localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+        Vector3 fwd = head.rotation * Vector3.forward;
+        fwd.y = 0f;
+        if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+        fwd.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+        float mx = StepResonator(arMainY1, arMainY2, arMainMs, 0, loadF0, loadBandwidthHz);
+        float my = StepResonator(arMainY1, arMainY2, arMainMs, 1, loadF0, loadBandwidthHz);
+        float mz = StepResonator(arMainY1, arMainY2, arMainMs, 2, loadF0, loadBandwidthHz);
+        float lx = 0f, ly = 0f, lz = 0f;
+        if (lowGain > 0f)
+        {
+            lx = StepResonator(arLowY1, arLowY2, arLowMs, 0, 5f, 1.5f);
+            ly = StepResonator(arLowY1, arLowY2, arLowMs, 1, 5f, 1.5f);
+            lz = StepResonator(arLowY1, arLowY2, arLowMs, 2, 5f, 1.5f);
+        }
+
+        Vector3 disp = (right * (mx + lowGain * lx)
+            + Vector3.up * (my + lowGain * ly)
+            + fwd * (mz + lowGain * lz)) * targetRms;
+
+        // Safety clamp against warm-up transients and rare tails.
+        float maxDisp = 2.5f * d * ampScale;
+        if (disp.sqrMagnitude > maxDisp * maxDisp) disp = disp.normalized * maxDisp;
+        return disp;
+    }
+
+    // One step of a noise-driven AR(2) resonator. The output is normalised by a
+    // running mean-square estimate (time constant 0.5 s), so it behaves like a
+    // unit-variance process regardless of frame rate; coefficients are rebuilt
+    // from frameDt every call for the same reason.
+    private float StepResonator(float[] y1, float[] y2, float[] ms, int i, float f0, float bw)
+    {
+        float dt = frameDt;
+        float r = Mathf.Exp(-Mathf.PI * bw * dt);
+        float a1 = 2f * r * Mathf.Cos(2f * Mathf.PI * f0 * dt);
+        float a2 = -r * r;
+        float y = a1 * y1[i] + a2 * y2[i] + Gauss();
+        y2[i] = y1[i];
+        y1[i] = y;
+        float k = 1f - Mathf.Exp(-dt / 0.5f);
+        ms[i] += (y * y - ms[i]) * k;
+        float norm = y / Mathf.Sqrt(Mathf.Max(ms[i], 0.0001f));
+        return Mathf.Clamp(norm, -3f, 3f);
+    }
+
+    // Approximate N(0,1): sum of three U(-1,1) already has variance 1.
+    private float Gauss()
+    {
+        return Random.Range(-1f, 1f) + Random.Range(-1f, 1f) + Random.Range(-1f, 1f);
+    }
+
+    private void ResetResonators()
+    {
+        if (arMainY1 == null) return;
+        for (int i = 0; i < 3; i++)
+        {
+            arMainY1[i] = 0f;
+            arMainY2[i] = 0f;
+            arMainMs[i] = 4f;
+            arLowY1[i] = 0f;
+            arLowY2[i] = 0f;
+            arLowMs[i] = 4f;
+        }
     }
 
     private Vector3 GetRealHandPosition()
@@ -323,6 +446,9 @@ public class ProxyHandTremorController : UdonSharpBehaviour
     public void SetTremor7() { tremorMm = 7f; Log("Panel: tremor = 7mm"); }
     public void SetTremor9() { tremorMm = 9f; Log("Panel: tremor = 9mm"); }
 
+    public void SetTremorSine() { tremorMode = 0; Log("Panel: tremor mode = SINE (paper)"); }
+    public void SetTremorLoad() { tremorMode = 1; Log("Panel: tremor mode = LOAD (AR2)"); }
+
     public void ResetBoxes()
     {
         if (boxes == null) return;
@@ -373,8 +499,11 @@ public class ProxyHandTremorController : UdonSharpBehaviour
         if (debugText == null) return;
         string state = holding ? ("HOLD box " + heldBoxIndex) : "idle";
         debugText.text =
-            "PARATAP Tremor v0.1.8  " + state + "\n" +
-            "panel: C/D=" + cdRatio.ToString("F1") + "  tremor=" + tremorMm.ToString("F0") + "mm  (reference box is always 1.0 / 0mm)\n" +
+            "PARATAP Tremor v0.1.9  " + state + "\n" +
+            "panel: C/D=" + cdRatio.ToString("F1") + "  tremor=" + tremorMm.ToString("F0") + "mm  mode="
+            + (tremorMode == 1 ? "LOAD" : "SINE")
+            + (tremorMode == 1 ? "  f0=" + loadF0.ToString("F1") + "Hz fat=" + (loadFatigue * 100f).ToString("F0") + "%" : "")
+            + "  (reference box is always 1.0 / 0mm)\n" +
             "realY=" + realPos.y.ToString("F3") + "  dispY=" + proxyPos.y.ToString("F3") +
             "  dev=" + (proxyPos.y - realPos.y).ToString("F3") + "m  maxDev=" + maxDeviation.ToString("F3") + "m\n" +
             "posOffset=" + positionOffset.ToString("F3") + "  rotOffset=" + rotationOffsetEuler.ToString("F1");
