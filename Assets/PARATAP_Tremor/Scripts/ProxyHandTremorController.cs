@@ -5,7 +5,7 @@ using VRC.SDKBase;
 using VRC.Udon;
 using VRC.Udon.Common;
 
-// PARATAP_TremorAndWeightPerception_VRC v0.1.0
+// PARATAP_TremorAndWeightPerception_VRC v0.1.8
 // Proxy-hand implementation of Kansaku & Watanabe (VRST '26):
 // vertical-only C/D gain anchored at the grab height, plus a 10 Hz sinusoidal
 // tremor added along the player-facing diagonal. Right hand only (kickoff decision).
@@ -350,6 +350,22 @@ public class ProxyHandTremorController : UdonSharpBehaviour
         Log("Calib positionOffset = " + positionOffset.ToString("F3"));
     }
 
+    // Rotation calibration nudges: 5-degree steps, applied to rotationOffsetEuler
+    // (controller-local axes: realRot = trackedRot * Euler(rotationOffsetEuler)).
+    // Added in v0.1.8: the real-device check found the hand orientation could not
+    // be aligned at runtime because only position had panel buttons.
+    public void RotXPlus() { rotationOffsetEuler.x += 5f; LogRotOffset(); }
+    public void RotXMinus() { rotationOffsetEuler.x -= 5f; LogRotOffset(); }
+    public void RotYPlus() { rotationOffsetEuler.y += 5f; LogRotOffset(); }
+    public void RotYMinus() { rotationOffsetEuler.y -= 5f; LogRotOffset(); }
+    public void RotZPlus() { rotationOffsetEuler.z += 5f; LogRotOffset(); }
+    public void RotZMinus() { rotationOffsetEuler.z -= 5f; LogRotOffset(); }
+
+    private void LogRotOffset()
+    {
+        Log("Calib rotationOffsetEuler = " + rotationOffsetEuler.ToString("F1"));
+    }
+
     // ---------- diagnostics ----------
 
     private void UpdateDebug(Vector3 realPos, Vector3 proxyPos)
@@ -357,11 +373,11 @@ public class ProxyHandTremorController : UdonSharpBehaviour
         if (debugText == null) return;
         string state = holding ? ("HOLD box " + heldBoxIndex) : "idle";
         debugText.text =
-            "PARATAP Tremor v0.1  " + state + "\n" +
+            "PARATAP Tremor v0.1.8  " + state + "\n" +
             "panel: C/D=" + cdRatio.ToString("F1") + "  tremor=" + tremorMm.ToString("F0") + "mm  (reference box is always 1.0 / 0mm)\n" +
             "realY=" + realPos.y.ToString("F3") + "  dispY=" + proxyPos.y.ToString("F3") +
             "  dev=" + (proxyPos.y - realPos.y).ToString("F3") + "m  maxDev=" + maxDeviation.ToString("F3") + "m\n" +
-            "posOffset=" + positionOffset.ToString("F3");
+            "posOffset=" + positionOffset.ToString("F3") + "  rotOffset=" + rotationOffsetEuler.ToString("F1");
     }
 
     private void Log(string msg)

@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.7（ProtoLayoutベース）
+# セットアップ手順書 v0.1.8（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -59,7 +59,7 @@
 
 ## 7. 条件パネル（UIボタン）
 
-生成された `panel`（`__Proto_proto-tremor-booth` の子、机の奥の板）の表面にCanvasとボタンを作り、各ボタンからコントローラのイベントを呼ぶ。ボタンは全部で最大17個だが、作り方は「1個目を完成させてから複製し、名前・表示文字・イベント名の3点だけを変える」方式で統一する。最低限必要なのは C/D比4個と震え6個で、較正6個とリセット1個は後から追加してもよい。
+生成された `panel`（`__Proto_proto-tremor-booth` の子、机の奥の板）の表面にCanvasとボタンを作り、各ボタンからコントローラのイベントを呼ぶ。ボタンは全部で最大23個だが、作り方は「1個目を完成させてから複製し、名前・表示文字・イベント名の3点だけを変える」方式で統一する。最低限必要なのは C/D比4個と震え6個で、位置較正6個・回転較正6個とリセット1個は後から追加してもよい。
 
 ### 7.1 Canvasの作成と配置
 
@@ -90,7 +90,7 @@ panel の諸元（定義ファイル通り）：中心 (3, 1.00, 2.25)、幅0.7m
 
 1. `PanelCanvas` を右クリック → `UI > Legacy > Text`。名前を `LabelCD` にし、Text欄に `C/D` と入れる（見出しは表示だけなので TextMeshPro 系でも動くが、手順8の DebugText と混同しないよう Legacy で統一する）
 2. Rect Transform：Anchor は中央（Anchor Presets で中央・中央を選ぶ）、Pos = (-305, 160)、Width = 80、Height = 50。Text コンポーネントの Font Size = 36、Alignment = 中央、Color = 黒
-3. 同様に `LabelTremor`（Text=`mm`、Pos = (-305, 40)）と `LabelCalib`（Text=`CAL`、Pos = (-305, -80)）を作る
+3. 同様に `LabelTremor`（Text=`mm`、Pos = (-305, 40)）と `LabelCalib`（Text=`CAL`、Pos = (-305, -80)）、`LabelRot`（Text=`ROT`、Pos = (-305, -140)）を作る
 
 ### 7.4 1個目のボタンを作って配線する（BtnGain100）
 
@@ -141,9 +141,20 @@ C/D比の行（Pos Y = 160、Width = 140、Height = 60）：
 
 （BtnCalibZPlus は右端が Canvas の端にかかる。気になる場合は較正行全体を少し左へ寄せてよい。座標は目安であり、見た目が整っていれば厳密でなくてよい）
 
+回転較正の行（Pos Y = -140、Height = 50。v0.1.8で追加。コントローラ基準のローカル軸で5°刻み）：
+
+| オブジェクト名 | 表示文字 | イベント名 | Pos X | Width |
+|---|---|---|---|---|
+| BtnRotXMinus | RX- | RotXMinus | -60 | 70 |
+| BtnRotXPlus | RX+ | RotXPlus | 20 | 70 |
+| BtnRotYMinus | RY- | RotYMinus | 100 | 70 |
+| BtnRotYPlus | RY+ | RotYPlus | 180 | 70 |
+| BtnRotZMinus | RZ- | RotZMinus | 260 | 70 |
+| BtnRotZPlus | RZ+ | RotZPlus | 330 | 70 |
+
 ### 7.6 デバッグ表示の置き場所
 
-Canvas の下段（Pos Y = -170 付近、幅 660・高さ 90 程度）は手順8の DebugText 用に空けておく。
+Canvas の下段（Pos Y = -205 付近、幅 660・高さ 80 程度）は手順8の DebugText 用に空けておく（v0.1.8で回転較正の行が増えたため、v0.1.7までの -170 から下げた。既存シーンでは DebugText の Pos Y を -205 へ移動すること）。
 
 ### 7.7 配線の確認
 
@@ -152,6 +163,7 @@ Canvas の下段（Pos Y = -170 付近、幅 660・高さ 90 程度）は手順8
    - C/Dボタン → `[PARATAP_Tremor] Panel: C/D = 0.8` のように押した値で出る
    - 震えボタン → `[PARATAP_Tremor] Panel: tremor = 5mm` のように押した値で出る
    - 較正ボタン → `[PARATAP_Tremor] Calib positionOffset = (...)` と値が5mmずつ変わる
+   - 回転較正ボタン → `[PARATAP_Tremor] Calib rotationOffsetEuler = (...)` と値が5°ずつ変わる
    - RESET → `[PARATAP_Tremor] Panel: boxes reset` が出て、箱が初期位置に戻る
 3. 全ボタンを1回ずつ押し、表示文字とログの値が一致することを確認する
    - 出力先の区別：`[PARATAP_Tremor] Panel:` というログ文字列は **Unity Console にのみ** 出力される。ワールド内の DebugText には出ないので、DebugText 側で探さないこと
@@ -182,7 +194,7 @@ ClientSimで確認できないこと：GetTrackingDataの実データ、InputGra
 4. 持ち上げ時：比較箱はC/D比ぶんだけ表示が遅れ（c=0.8で20cm持ち上げ時に最大4cm下）、震え設定時は10Hzの微振動が付く。基準箱（青）は常に対照条件（c=1.0、震えなし）で遅れ・震えが出ない
 5. 箱の中心がTargetBarの高さ（+20cm）に達するとバーが緑になる
 6. グリップを離す → 箱が元の位置へ戻り、Consoleに最大偏差（maxDeviation）と所要時間が出る。手の表示位置はスナップせず約0.2秒で実手位置へ戻る
-7. 較正：アバターの手とプロキシ手の位置が合わない場合は、較正ボタンで positionOffset を調整し、Consoleの値を控える
+7. 較正：アバターの手とプロキシ手の位置が合わない場合は、較正ボタンで positionOffset を調整し、Consoleの値を控える。向き（回転）が合わない場合は回転較正ボタン（RX／RY／RZ、5°刻み）で rotationOffsetEuler を調整し、こちらも値を控える。両方とも調整後の値は次回以降の初期値としてコントローラの Inspector（Hand calibration の項）へ転記しておくと、起動直後から合った状態になる
 
 不一致が出た場合は「どの観点で、期待値と実測値がどう違うか」とConsoleログ全文、各生成レポート全文をあわせて報告する。
 
