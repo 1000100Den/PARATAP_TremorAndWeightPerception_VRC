@@ -1,4 +1,4 @@
-# セットアップ手順書 v0.1.9（ProtoLayoutベース）
+# セットアップ手順書 v0.1.10（ProtoLayoutベース）
 
 対象環境：Unity 2022.3.22f1＋VRC SDK Worlds 3.10.6、PCVR
 構成：環境（床・椅子・机・パネル台・鏡・スポーン）は ProtoLayout で生成し、手と箱セットは自前Builderで生成する。役割分担と座標計画の根拠は research/05-protolayout-assessment.md。
@@ -11,6 +11,8 @@
 4. このリポジトリの `Assets/ProtoLayout/Definitions/` 内の2ファイル（`proto-tremor-booth.txt`、`vrc-gimmicks-tremor.txt`）を、手順2で取り込んだ `Assets/ProtoLayout/Definitions/` へコピーすること（ProtoLayoutの受け渡し規約に従い、定義ファイルはプロジェクト側の同フォルダが置き場所）
 
 手順は番号順に実施する。エラーが出たら、その時点でUnity Consoleの全文と、各生成レポートの全文を控えて報告する（期待値と実測値の対比形式）。
+
+更新分の取り込み時の注意（2026-12-05に実際に発生）：スクリプトを GitHub の画面表示からテキスト選択でコピーすると、欠落・混入でファイルが破損し、コンパイルエラーが大量（999件超）に出ることがある。取り込みは Raw 表示からのファイル保存で行い、受け渡し時に示される SHA-256 と `Get-FileHash`（PowerShell）で照合すること。エラーが大量に出た場合は、まずこの照合を疑う。
 
 ## 1. シーンの用意
 
